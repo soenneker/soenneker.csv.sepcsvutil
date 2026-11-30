@@ -1,0 +1,81 @@
+using System;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Linq.Expressions;
+using System.Reflection;
+using nietras.SeparatedValues;
+using Soenneker.Extensions.Type;
+
+namespace Soenneker.Csv.SepCsvUtil;
+
+[RequiresDynamicCode("Reading arbitrary properties requires typed setters and collection conversion.")]
+internal sealed class CsvReadPlan<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T>
+{
+    internal delegate void ReadColumn(ref T target, SepReader.Row row);
+    private delegate void Setter<TValue>(ref T target, TValue value);
+
+    internal static readonly Lazy<CsvReadPlan<T>> Cached = new(static () => new CsvReadPlan<T>());
+    internal readonly Func<T> Create;
+    internal readonly ReadColumn[] Columns;
+
+    private CsvReadPlan()
+    {
+        Type type = typeof(T);
+        Create = type.IsValueType ? static () => default! :
+            Expression.Lambda<Func<T>>(Expression.New(type.GetConstructor(Type.EmptyTypes) ??
+                throw new InvalidOperationException($"Type {type.FullName} does not have a parameterless constructor."))).Compile();
+        Columns = Array.ConvertAll(SepCsvUtil.GetCachedProperties(type), Bind);
+    }
+
+    private static ReadColumn Bind(PropertyInfo property)
+    {
+        string name = property.Name;
+        Type type = property.PropertyType;
+        if (type == typeof(string))
+        {
+            var set = CompileSetter<string>(property);
+            return (ref T target, SepReader.Row row) => set(ref target, row[name].ToString());
+        }
+
+        Type scalar = Nullable.GetUnderlyingType(type) ?? type;
+        if (scalar == typeof(int)) return BindScalar<int>(property);
+        if (scalar == typeof(long)) return BindScalar<long>(property);
+        if (scalar == typeof(decimal)) return BindScalar<decimal>(property);
+        if (scalar == typeof(double)) return BindScalar<double>(property);
+        if (scalar == typeof(bool)) return BindScalar<bool>(property);
+
+        var assign = CompileSetter<object>(property);
+        return (ref T target, SepReader.Row row) =>
+        {
+            ReadOnlySpan<char> value = row[name].Span;
+            if (value.IsWhiteSpace()) return;
+            object converted = type.ConvertPropertyValue(value.ToString()) ?? throw ConversionError(property);
+            assign(ref target, converted);
+        };
+    }
+
+    private static ReadColumn BindScalar<TValue>(PropertyInfo property) where TValue : struct, ISpanParsable<TValue>
+    {
+        string name = property.Name;
+        var set = CompileSetter<TValue>(property);
+        return (ref T target, SepReader.Row row) =>
+        {
+            ReadOnlySpan<char> value = row[name].Span.Trim();
+            if (value.IsEmpty) return;
+            if (!TValue.TryParse(value, CultureInfo.InvariantCulture, out TValue parsed))
+                throw ConversionError(property);
+            set(ref target, parsed);
+        };
+    }
+
+    private static Setter<TValue> CompileSetter<TValue>(PropertyInfo property)
+    {
+        var target = Expression.Parameter(typeof(T).MakeByRefType(), "target");
+        var value = Expression.Parameter(typeof(TValue), "value");
+        var call = Expression.Call(target, property.SetMethod!, Expression.Convert(value, property.PropertyType));
+        return Expression.Lambda<Setter<TValue>>(call, target, value).Compile();
+    }
+
+    private static InvalidOperationException ConversionError(PropertyInfo property) =>
+        new($"CSV column '{property.Name}' could not be converted to {property.PropertyType.FullName}.");
+}

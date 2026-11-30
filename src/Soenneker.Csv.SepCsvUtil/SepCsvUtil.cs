@@ -6,11 +6,8 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Linq.Expressions;
 using System.Reflection;
 using nietras.SeparatedValues;
-using Soenneker.Extensions.String;
-using Soenneker.Extensions.Type;
 
 namespace Soenneker.Csv.SepCsvUtil;
 
@@ -19,9 +16,7 @@ public sealed class SepCsvUtil : ISepCsvUtil
 {
     private readonly ILogger<SepCsvUtil> _logger;
 
-    // TODO: ReflectionCache
     private static readonly ConcurrentDictionary<Type, PropertyInfo[]> _propertyCache = new();
-    private static readonly ConcurrentDictionary<Type, Func<object>> _constructorCache = new();
 
     public SepCsvUtil(ILogger<SepCsvUtil> logger)
     {
@@ -37,33 +32,13 @@ public sealed class SepCsvUtil : ISepCsvUtil
         using SepReader reader = Sep.Reader().FromFile(path);
 
         var objects = new List<T>();
-        Type type = typeof(T);
-        PropertyInfo[] properties = GetCachedProperties(type);
-
+        CsvReadPlan<T>? plan = null;
         foreach (SepReader.Row row in reader)
         {
-            var obj = CreateInstance<T>();
-
-            foreach (PropertyInfo property in properties)
-            {
-                string propertyName = property.Name;
-                var propertyValue = row[propertyName].ToString();
-
-                if (property.PropertyType == typeof(string))
-                {
-                    property.SetValue(obj, propertyValue);
-                    continue;
-                }
-
-                if (propertyValue.IsNullOrWhiteSpace())
-                    continue;
-
-                object? convertedValue = property.PropertyType.ConvertPropertyValue(propertyValue);
-                if (convertedValue is null)
-                    throw new InvalidOperationException($"CSV column '{propertyName}' could not be converted to {property.PropertyType.FullName}.");
-
-                property.SetValue(obj, convertedValue);
-            }
+            plan ??= CsvReadPlan<T>.Cached.Value;
+            T obj = plan.Create();
+            foreach (CsvReadPlan<T>.ReadColumn read in plan.Columns)
+                read(ref obj, row);
 
             objects.Add(obj);
         }
@@ -94,7 +69,7 @@ public sealed class SepCsvUtil : ISepCsvUtil
         }
     }
 
-    private static PropertyInfo[] GetCachedProperties([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type type)
+    internal static PropertyInfo[] GetCachedProperties([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type type)
     {
         return _propertyCache.GetOrAdd(type, _ => type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
                                                            .Where(static property => property.CanRead && property.CanWrite &&
@@ -112,24 +87,4 @@ public sealed class SepCsvUtil : ISepCsvUtil
         IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture) ?? string.Empty,
         _ => value.ToString() ?? string.Empty
     };
-
-    private static T CreateInstance<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T>()
-    {
-        Type type = typeof(T);
-
-        // For value types (structs), return default without needing a constructor
-        if (type.IsValueType)
-            return default!;
-
-        Func<object> ctor = _constructorCache.GetOrAdd(type, _ =>
-        {
-            ConstructorInfo ctorInfo = type.GetConstructor(Type.EmptyTypes)
-                                       ?? throw new InvalidOperationException($"Type {type.FullName} does not have a parameterless constructor.");
-
-            Expression<Func<object>> lambda = Expression.Lambda<Func<object>>(Expression.New(ctorInfo));
-            return lambda.Compile();
-        });
-
-        return (T)ctor();
-    }
 }
