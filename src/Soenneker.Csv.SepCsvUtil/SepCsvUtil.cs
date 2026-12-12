@@ -52,32 +52,27 @@ public sealed class SepCsvUtil : ISepCsvUtil
     {
         using SepWriter writer = Sep.New(',').Writer(o => o).ToFile(filePath);
 
-        PropertyInfo[] properties = GetCachedProperties(typeof(T));
-
+        CsvWritePlan<T>.WriteColumn[] columns = CsvWritePlan<T>.Columns;
         foreach (T data in objects)
         {
             using SepWriter.Row row = writer.NewRow();
-            foreach (PropertyInfo property in properties)
-            {
-                object? value = property.GetValue(data);
-
-                if (value != null)
-                    row[property.Name].Set(FormatValue(value));
-                else
-                    row[property.Name].Set("");
-            }
+            foreach (CsvWritePlan<T>.WriteColumn write in columns)
+                write(data, row);
         }
     }
 
     internal static PropertyInfo[] GetCachedProperties([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type type)
     {
-        return _propertyCache.GetOrAdd(type, _ => type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
-                                                           .Where(static property => property.CanRead && property.CanWrite &&
-                                                               property.GetIndexParameters().Length == 0)
-                                                           .ToArray());
+        if (_propertyCache.TryGetValue(type, out PropertyInfo[]? cached))
+            return cached;
+
+        PropertyInfo[] properties = type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
+            .Where(static property => property.CanRead && property.CanWrite && property.GetIndexParameters().Length == 0)
+            .ToArray();
+        return _propertyCache.GetOrAdd(type, properties);
     }
 
-    private static string FormatValue(object value) => value switch
+    internal static string FormatValue(object value) => value switch
     {
         DateTime dateTime => dateTime.ToString("O", CultureInfo.InvariantCulture),
         DateTimeOffset dateTimeOffset => dateTimeOffset.ToString("O", CultureInfo.InvariantCulture),
