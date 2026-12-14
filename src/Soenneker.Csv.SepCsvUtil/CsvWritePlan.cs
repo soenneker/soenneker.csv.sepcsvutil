@@ -31,6 +31,12 @@ internal static class CsvWritePlan<[DynamicallyAccessedMembers(DynamicallyAccess
 
         if (type == typeof(int)) return Scalar<int>(property);
         if (type == typeof(long)) return Scalar<long>(property);
+        if (type == typeof(short)) return Scalar<short>(property);
+        if (type == typeof(ushort)) return Scalar<ushort>(property);
+        if (type == typeof(uint)) return Scalar<uint>(property);
+        if (type == typeof(ulong)) return Scalar<ulong>(property);
+        if (type == typeof(byte)) return Scalar<byte>(property);
+        if (type == typeof(sbyte)) return Scalar<sbyte>(property);
         if (type == typeof(decimal)) return Scalar<decimal>(property);
         if (type == typeof(double)) return Scalar<double>(property);
         if (type == typeof(float)) return Scalar<float>(property);

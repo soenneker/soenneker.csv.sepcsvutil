@@ -43,6 +43,19 @@ internal sealed class CsvReadPlan<[DynamicallyAccessedMembers(DynamicallyAccesse
         if (scalar == typeof(decimal)) return BindScalar<decimal>(property);
         if (scalar == typeof(double)) return BindScalar<double>(property);
         if (scalar == typeof(bool)) return BindScalar<bool>(property);
+        if (scalar == typeof(short)) return BindScalar<short>(property);
+        if (scalar == typeof(ushort)) return BindScalar<ushort>(property);
+        if (scalar == typeof(uint)) return BindScalar<uint>(property);
+        if (scalar == typeof(ulong)) return BindScalar<ulong>(property);
+        if (scalar == typeof(byte)) return BindScalar<byte>(property);
+        if (scalar == typeof(sbyte)) return BindScalar<sbyte>(property);
+        if (scalar == typeof(float)) return BindScalar<float>(property);
+        if (scalar == typeof(TimeSpan)) return BindScalar<TimeSpan>(property);
+        if (scalar == typeof(Guid)) return BindScalar<Guid>(property);
+        if (scalar == typeof(DateOnly)) return BindScalar<DateOnly>(property);
+        if (scalar == typeof(TimeOnly)) return BindScalar<TimeOnly>(property);
+        if (scalar == typeof(DateTime)) return BindScalar<DateTime>(property);
+        if (scalar == typeof(DateTimeOffset)) return BindScalar<DateTimeOffset>(property);
 
         var assign = CompileSetter<object>(property);
         return (ref T target, SepReader.Row row) =>
@@ -62,10 +75,29 @@ internal sealed class CsvReadPlan<[DynamicallyAccessedMembers(DynamicallyAccesse
         {
             ReadOnlySpan<char> value = row[name].Span.Trim();
             if (value.IsEmpty) return;
-            if (!TValue.TryParse(value, CultureInfo.InvariantCulture, out TValue parsed))
+            if (!TryParse(value, out TValue parsed))
                 throw ConversionError(property);
             set(ref target, parsed);
         };
+    }
+
+    private static bool TryParse<TValue>(ReadOnlySpan<char> value, out TValue result) where TValue : struct, ISpanParsable<TValue>
+    {
+        // Keep the round-trip semantics of ConvertPropertyValue for UTC and offset timestamps.
+        if (typeof(TValue) == typeof(DateTime))
+        {
+            bool valid = DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime date);
+            result = (TValue)(object)date;
+            return valid;
+        }
+        if (typeof(TValue) == typeof(DateTimeOffset))
+        {
+            bool valid = DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset date);
+            result = (TValue)(object)date;
+            return valid;
+        }
+
+        return TValue.TryParse(value, CultureInfo.InvariantCulture, out result);
     }
 
     private static Setter<TValue> CompileSetter<TValue>(PropertyInfo property)
