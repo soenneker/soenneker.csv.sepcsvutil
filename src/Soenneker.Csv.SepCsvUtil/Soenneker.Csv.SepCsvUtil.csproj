@@ -47,7 +47,7 @@
 
     <ItemGroup>
         <PackageReference Include="Sep" Version="0.19.0" />
-        <PackageReference Include="Soenneker.Extensions.String" Version="11.0.851" />
-        <PackageReference Include="Soenneker.Extensions.Type" Version="11.0.738" />
+        <PackageReference Include="Soenneker.Extensions.String" Version="11.0.854" />
+        <PackageReference Include="Soenneker.Extensions.Type" Version="11.0.739" />
     </ItemGroup>
 </Project>
