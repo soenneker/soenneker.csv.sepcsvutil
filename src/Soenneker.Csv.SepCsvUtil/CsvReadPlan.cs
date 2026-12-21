@@ -11,12 +11,13 @@ namespace Soenneker.Csv.SepCsvUtil;
 [RequiresDynamicCode("Reading arbitrary properties requires typed setters and collection conversion.")]
 internal sealed class CsvReadPlan<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T>
 {
-    internal delegate void ReadColumn(ref T target, SepReader.Row row);
+    internal delegate void ReadColumn(ref T target, SepReader.Col column);
     private delegate void Setter<TValue>(ref T target, TValue value);
 
     internal static readonly Lazy<CsvReadPlan<T>> Cached = new(static () => new CsvReadPlan<T>());
     internal readonly Func<T> Create;
     internal readonly ReadColumn[] Columns;
+    internal readonly PropertyInfo[] Properties;
 
     private CsvReadPlan()
     {
@@ -24,17 +25,17 @@ internal sealed class CsvReadPlan<[DynamicallyAccessedMembers(DynamicallyAccesse
         Create = type.IsValueType ? static () => default! :
             Expression.Lambda<Func<T>>(Expression.New(type.GetConstructor(Type.EmptyTypes) ??
                 throw new InvalidOperationException($"Type {type.FullName} does not have a parameterless constructor."))).Compile();
-        Columns = Array.ConvertAll(SepCsvUtil.GetCachedProperties(type), Bind);
+        Properties = SepCsvUtil.GetCachedProperties(type);
+        Columns = Array.ConvertAll(Properties, Bind);
     }
 
     private static ReadColumn Bind(PropertyInfo property)
     {
-        string name = property.Name;
         Type type = property.PropertyType;
         if (type == typeof(string))
         {
             var set = CompileSetter<string>(property);
-            return (ref T target, SepReader.Row row) => set(ref target, row[name].ToString());
+            return (ref T target, SepReader.Col column) => set(ref target, column.ToString());
         }
 
         Type scalar = Nullable.GetUnderlyingType(type) ?? type;
@@ -58,9 +59,9 @@ internal sealed class CsvReadPlan<[DynamicallyAccessedMembers(DynamicallyAccesse
         if (scalar == typeof(DateTimeOffset)) return BindScalar<DateTimeOffset>(property);
 
         var assign = CompileSetter<object>(property);
-        return (ref T target, SepReader.Row row) =>
+        return (ref T target, SepReader.Col column) =>
         {
-            ReadOnlySpan<char> value = row[name].Span;
+            ReadOnlySpan<char> value = column.Span;
             if (value.IsWhiteSpace()) return;
             object converted = type.ConvertPropertyValue(value.ToString()) ?? throw ConversionError(property);
             assign(ref target, converted);
@@ -69,11 +70,10 @@ internal sealed class CsvReadPlan<[DynamicallyAccessedMembers(DynamicallyAccesse
 
     private static ReadColumn BindScalar<TValue>(PropertyInfo property) where TValue : struct, ISpanParsable<TValue>
     {
-        string name = property.Name;
         var set = CompileSetter<TValue>(property);
-        return (ref T target, SepReader.Row row) =>
+        return (ref T target, SepReader.Col column) =>
         {
-            ReadOnlySpan<char> value = row[name].Span.Trim();
+            ReadOnlySpan<char> value = column.Span.Trim();
             if (value.IsEmpty) return;
             if (!TryParse(value, out TValue parsed))
                 throw ConversionError(property);

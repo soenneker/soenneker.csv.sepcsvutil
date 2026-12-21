@@ -33,12 +33,22 @@ public sealed class SepCsvUtil : ISepCsvUtil
 
         var objects = new List<T>();
         CsvReadPlan<T>? plan = null;
+        Span<int> ordinals = stackalloc int[64];
         foreach (SepReader.Row row in reader)
         {
-            plan ??= CsvReadPlan<T>.Cached.Value;
+            if (plan is null)
+            {
+                plan = CsvReadPlan<T>.Cached.Value;
+                if (plan.Columns.Length > ordinals.Length)
+                    ordinals = new int[plan.Columns.Length];
+
+                for (int i = 0; i < plan.Columns.Length; i++)
+                    ordinals[i] = reader.Header.IndexOf(plan.Properties[i].Name);
+            }
+
             T obj = plan.Create();
-            foreach (CsvReadPlan<T>.ReadColumn read in plan.Columns)
-                read(ref obj, row);
+            for (int i = 0; i < plan.Columns.Length; i++)
+                plan.Columns[i](ref obj, row[ordinals[i]]);
 
             objects.Add(obj);
         }
@@ -50,14 +60,17 @@ public sealed class SepCsvUtil : ISepCsvUtil
 
     public void Write<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(List<T> objects, string filePath)
     {
-        using SepWriter writer = Sep.New(',').Writer(o => o).ToFile(filePath);
+        using SepWriter writer = Sep.New(',').Writer(static o => o with { CultureInfo = CultureInfo.InvariantCulture }).ToFile(filePath);
 
         CsvWritePlan<T>.WriteColumn[] columns = CsvWritePlan<T>.Columns;
+        if (objects.Count != 0)
+            writer.Header.Add(CsvWritePlan<T>.Names);
+
         foreach (T data in objects)
         {
             using SepWriter.Row row = writer.NewRow();
-            foreach (CsvWritePlan<T>.WriteColumn write in columns)
-                write(data, row);
+            for (int i = 0; i < columns.Length; i++)
+                columns[i](data, row[i]);
         }
     }
 

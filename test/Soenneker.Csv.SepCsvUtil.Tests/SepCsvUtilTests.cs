@@ -5,6 +5,7 @@ using Soenneker.Tests.HostedUnit;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Globalization;
 using Soenneker.Csv.SepCsvUtil.Tests.Dtos;
 using AwesomeAssertions;
@@ -26,9 +27,27 @@ public class SepCsvUtilTests : HostedUnitTest
     }
 
     [Test]
-    public void Default()
+    public void Read_resolves_ordinals_again_for_each_header()
     {
-        // This test is intentionally left blank.
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, "Age,Name,IsActive,BirthDate,Balance,Note\n42,Sam,true,2000-01-01,12.50,first\n");
+            Person first = _csvUtil.Read<Person>(path).Single();
+            first.Name.Should().Be("Sam");
+            first.Age.Should().Be(42);
+
+            File.WriteAllText(path, "Extra,Note,Name,Age,Balance,BirthDate,IsActive\nx,second,Lee,25,2.75,2001-01-01,false\n");
+            Person second = _csvUtil.Read<Person>(path).Single();
+            second.Name.Should().Be("Lee");
+            second.Age.Should().Be(25);
+            second.Note.Should().Be("second");
+            second.Balance.Should().Be(2.75m);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Test]
