@@ -25,7 +25,7 @@ internal sealed class CsvReadPlan<[DynamicallyAccessedMembers(DynamicallyAccesse
         Create = type.IsValueType ? static () => default! :
             Expression.Lambda<Func<T>>(Expression.New(type.GetConstructor(Type.EmptyTypes) ??
                 throw new InvalidOperationException($"Type {type.FullName} does not have a parameterless constructor."))).Compile();
-        Properties = SepCsvUtil.GetCachedProperties(type);
+        Properties = CsvProperties<T>.Items;
         Columns = Array.ConvertAll(Properties, Bind);
     }
 

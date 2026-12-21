@@ -10,7 +10,7 @@ internal static class CsvWritePlan<[DynamicallyAccessedMembers(DynamicallyAccess
 {
     internal delegate void WriteColumn(T target, SepWriter.Col column);
 
-    private static readonly PropertyInfo[] _properties = SepCsvUtil.GetCachedProperties(typeof(T));
+    private static readonly PropertyInfo[] _properties = CsvProperties<T>.Items;
     internal static readonly string[] Names = Array.ConvertAll(_properties, static property => property.Name);
     internal static readonly WriteColumn[] Columns = Array.ConvertAll(_properties, Bind);
 

@@ -27,6 +27,24 @@ public class SepCsvUtilTests : HostedUnitTest
     }
 
     [Test]
+    public void Read_and_write_share_only_writable_non_indexed_columns()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            _csvUtil.Write(new List<IndexedRow> { new() { Id = 42, Name = "sample" } }, path);
+            File.ReadLines(path).First().Should().Be("Id,Name");
+            IndexedRow row = _csvUtil.Read<IndexedRow>(path).Single();
+            row.Id.Should().Be(42);
+            row.Name.Should().Be("sample");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
     public void Read_resolves_ordinals_again_for_each_header()
     {
         string path = Path.GetTempFileName();

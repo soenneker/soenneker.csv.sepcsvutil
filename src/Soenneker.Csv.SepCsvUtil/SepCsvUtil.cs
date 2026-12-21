@@ -2,11 +2,8 @@ using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Logging;
 using Soenneker.Csv.SepCsvUtil.Abstract;
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
-using System.Reflection;
 using nietras.SeparatedValues;
 
 namespace Soenneker.Csv.SepCsvUtil;
@@ -15,8 +12,6 @@ namespace Soenneker.Csv.SepCsvUtil;
 public sealed class SepCsvUtil : ISepCsvUtil
 {
     private readonly ILogger<SepCsvUtil> _logger;
-
-    private static readonly ConcurrentDictionary<Type, PropertyInfo[]> _propertyCache = new();
 
     public SepCsvUtil(ILogger<SepCsvUtil> logger)
     {
@@ -72,17 +67,6 @@ public sealed class SepCsvUtil : ISepCsvUtil
             for (int i = 0; i < columns.Length; i++)
                 columns[i](data, row[i]);
         }
-    }
-
-    internal static PropertyInfo[] GetCachedProperties([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type type)
-    {
-        if (_propertyCache.TryGetValue(type, out PropertyInfo[]? cached))
-            return cached;
-
-        PropertyInfo[] properties = type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
-            .Where(static property => property.CanRead && property.CanWrite && property.GetIndexParameters().Length == 0)
-            .ToArray();
-        return _propertyCache.GetOrAdd(type, properties);
     }
 
     internal static string FormatValue(object value) => value switch
