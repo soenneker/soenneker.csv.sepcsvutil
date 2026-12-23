@@ -27,35 +27,35 @@ public class SepCsvUtilTests : HostedUnitTest
     }
 
     [Test]
-    public void Read_and_write_share_only_writable_non_indexed_columns()
+    public async ValueTask Read_and_write_share_only_writable_non_indexed_columns()
     {
         string path = Path.GetTempFileName();
         try
         {
             _csvUtil.Write(new List<IndexedRow> { new() { Id = 42, Name = "sample" } }, path);
-            File.ReadLines(path).First().Should().Be("Id,Name");
+            (await _fileUtil.ReadAsLines(path)).First().Should().Be("Id,Name");
             IndexedRow row = _csvUtil.Read<IndexedRow>(path).Single();
             row.Id.Should().Be(42);
             row.Name.Should().Be("sample");
         }
         finally
         {
-            File.Delete(path);
+            await _fileUtil.Delete(path);
         }
     }
 
     [Test]
-    public void Read_resolves_ordinals_again_for_each_header()
+    public async ValueTask Read_resolves_ordinals_again_for_each_header()
     {
         string path = Path.GetTempFileName();
         try
         {
-            File.WriteAllText(path, "Age,Name,IsActive,BirthDate,Balance,Note\n42,Sam,true,2000-01-01,12.50,first\n");
+            await _fileUtil.Write(path, "Age,Name,IsActive,BirthDate,Balance,Note\n42,Sam,true,2000-01-01,12.50,first\n");
             Person first = _csvUtil.Read<Person>(path).Single();
             first.Name.Should().Be("Sam");
             first.Age.Should().Be(42);
 
-            File.WriteAllText(path, "Extra,Note,Name,Age,Balance,BirthDate,IsActive\nx,second,Lee,25,2.75,2001-01-01,false\n");
+            await _fileUtil.Write(path, "Extra,Note,Name,Age,Balance,BirthDate,IsActive\nx,second,Lee,25,2.75,2001-01-01,false\n");
             Person second = _csvUtil.Read<Person>(path).Single();
             second.Name.Should().Be("Lee");
             second.Age.Should().Be(25);
@@ -64,7 +64,7 @@ public class SepCsvUtilTests : HostedUnitTest
         }
         finally
         {
-            File.Delete(path);
+            await _fileUtil.Delete(path);
         }
     }
 
